@@ -1,5 +1,7 @@
 package co.fixgo.execution.dto;
 
+import java.util.List;
+
 public class ServiceReportRequestDto {
 
     private Long requestId;
@@ -15,6 +17,8 @@ public class ServiceReportRequestDto {
     private Integer warrantyDays;
 
     private Integer cycle;
+
+    private List<String> photoReferences;
 
     public ServiceReportRequestDto() {
     }
@@ -82,5 +86,13 @@ public class ServiceReportRequestDto {
 
     public void setCycle(Integer cycle) {
         this.cycle = cycle;
+    }
+
+    public List<String> getPhotoReferences() {
+        return photoReferences;
+    }
+
+    public void setPhotoReferences(List<String> photoReferences) {
+        this.photoReferences = photoReferences;
     }
 }
