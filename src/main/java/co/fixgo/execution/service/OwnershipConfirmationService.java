@@ -11,5 +11,7 @@ public interface OwnershipConfirmationService {
 
     OwnershipConfirmationResponseDto findByRequestId(Long requestId);
 
+    boolean existsByRequestId(Long requestId);
+
     OwnershipConfirmationResponseDto save(OwnershipConfirmationRequestDto objRequest);
 }
