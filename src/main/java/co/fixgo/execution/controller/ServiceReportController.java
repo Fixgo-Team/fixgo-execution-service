@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import co.fixgo.execution.dto.ServiceReportRequestDto;
 import co.fixgo.execution.dto.ServiceReportResponseDto;
+import co.fixgo.execution.dto.WarrantyStatusResponseDto;
 import co.fixgo.execution.service.ServiceReportService;
 
 @RestController
@@ -43,6 +44,11 @@ public class ServiceReportController {
     @GetMapping("/request/{requestId}/latest")
     public ServiceReportResponseDto findLatestByRequestId(@PathVariable Long requestId) {
         return reportService.findLatestByRequestId(requestId);
+    }
+
+    @GetMapping("/request/{requestId}/warranty-status")
+    public WarrantyStatusResponseDto getWarrantyStatus(@PathVariable Long requestId) {
+        return reportService.getWarrantyStatus(requestId);
     }
 
     @PostMapping
