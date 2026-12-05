@@ -1,0 +1,19 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: fixgo-execution-db
+    environment:
+      MYSQL_DATABASE: fixgo_execution
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root123}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - fixgo_execution_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  fixgo_execution_data:
