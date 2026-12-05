@@ -35,6 +35,11 @@ public class OwnershipConfirmationController {
         return confirmationService.findByRequestId(requestId);
     }
 
+    @GetMapping("/request/{requestId}/exists")
+    public java.util.Map<String, Boolean> existsByRequestId(@PathVariable Long requestId) {
+        return java.util.Map.of("exists", confirmationService.existsByRequestId(requestId));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OwnershipConfirmationResponseDto save(@RequestBody OwnershipConfirmationRequestDto objRequest) {
