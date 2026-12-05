@@ -1,6 +1,7 @@
 package co.fixgo.execution.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class ServiceReportResponseDto {
 
@@ -26,10 +27,19 @@ public class ServiceReportResponseDto {
 
     private Boolean warrantyActive;
 
+    private List<String> photoReferences;
+
     public ServiceReportResponseDto() {
     }
 
     public ServiceReportResponseDto(Long id, Long requestId, Long professionalId, Integer cycle, String workDone, String materials, Double finalValue, Integer warrantyDays, LocalDateTime createdAt, LocalDateTime warrantyExpiresAt, Boolean warrantyActive) {
+        this(id, requestId, professionalId, cycle, workDone, materials, finalValue, warrantyDays, createdAt,
+                warrantyExpiresAt, warrantyActive, List.of());
+    }
+
+    public ServiceReportResponseDto(Long id, Long requestId, Long professionalId, Integer cycle, String workDone,
+            String materials, Double finalValue, Integer warrantyDays, LocalDateTime createdAt,
+            LocalDateTime warrantyExpiresAt, Boolean warrantyActive, List<String> photoReferences) {
         this.id = id;
         this.requestId = requestId;
         this.professionalId = professionalId;
@@ -41,6 +51,7 @@ public class ServiceReportResponseDto {
         this.createdAt = createdAt;
         this.warrantyExpiresAt = warrantyExpiresAt;
         this.warrantyActive = warrantyActive;
+        this.photoReferences = photoReferences == null ? List.of() : List.copyOf(photoReferences);
     }
 
     public Long getId() {
@@ -129,5 +140,13 @@ public class ServiceReportResponseDto {
 
     public void setWarrantyActive(Boolean warrantyActive) {
         this.warrantyActive = warrantyActive;
+    }
+
+    public List<String> getPhotoReferences() {
+        return photoReferences;
+    }
+
+    public void setPhotoReferences(List<String> photoReferences) {
+        this.photoReferences = photoReferences == null ? List.of() : List.copyOf(photoReferences);
     }
 }
