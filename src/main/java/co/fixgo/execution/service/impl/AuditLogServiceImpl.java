@@ -9,15 +9,19 @@ import org.springframework.stereotype.Service;
 import co.fixgo.execution.dto.AuditLogResponseDto;
 import co.fixgo.execution.model.AuditLog;
 import co.fixgo.execution.repository.AuditLogRepository;
+import co.fixgo.execution.security.ActorRole;
+import co.fixgo.execution.security.CurrentActorProvider;
 import co.fixgo.execution.service.AuditLogService;
 
 @Service
 public class AuditLogServiceImpl implements AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
+    private final CurrentActorProvider currentActorProvider;
 
-    public AuditLogServiceImpl(AuditLogRepository auditLogRepository) {
+    public AuditLogServiceImpl(AuditLogRepository auditLogRepository, CurrentActorProvider currentActorProvider) {
         this.auditLogRepository = auditLogRepository;
+        this.currentActorProvider = currentActorProvider;
     }
 
     @Override
@@ -34,11 +38,13 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public List<AuditLogResponseDto> findAll() {
+        currentActorProvider.current().requireRole(ActorRole.ADMIN);
         return toResponseList(auditLogRepository.findAllByOrderByOccurredAtDesc());
     }
 
     @Override
     public List<AuditLogResponseDto> findByModule(String module) {
+        currentActorProvider.current().requireRole(ActorRole.ADMIN);
         if (module == null || module.isBlank()) {
             return findAll();
         }

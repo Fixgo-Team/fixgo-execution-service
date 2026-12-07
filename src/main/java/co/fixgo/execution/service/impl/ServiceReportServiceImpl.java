@@ -21,6 +21,9 @@ import co.fixgo.execution.model.ReportPhoto;
 import co.fixgo.execution.model.ServiceReport;
 import co.fixgo.execution.repository.ReportPhotoRepository;
 import co.fixgo.execution.repository.ServiceReportRepository;
+import co.fixgo.execution.security.ActorRole;
+import co.fixgo.execution.security.CurrentActor;
+import co.fixgo.execution.security.CurrentActorProvider;
 import co.fixgo.execution.service.AuditLogService;
 import co.fixgo.execution.service.ServiceReportService;
 
@@ -35,59 +38,87 @@ public class ServiceReportServiceImpl implements ServiceReportService {
     private final ServiceReportMapper reportMapper;
     private final AuditLogService auditLogService;
     private final WorkOrderClient workOrderClient;
+    private final CurrentActorProvider currentActorProvider;
 
     public ServiceReportServiceImpl(
             ServiceReportRepository reportRepository,
             ReportPhotoRepository reportPhotoRepository,
             ServiceReportMapper reportMapper,
             AuditLogService auditLogService,
-            WorkOrderClient workOrderClient) {
+            WorkOrderClient workOrderClient,
+            CurrentActorProvider currentActorProvider) {
         this.reportRepository = reportRepository;
         this.reportPhotoRepository = reportPhotoRepository;
         this.reportMapper = reportMapper;
         this.auditLogService = auditLogService;
         this.workOrderClient = workOrderClient;
+        this.currentActorProvider = currentActorProvider;
     }
 
     @Override
     public List<ServiceReportResponseDto> findAll() {
+        currentActorProvider.current().requireRole(ActorRole.ADMIN);
         return mapReports(reportRepository.findAll());
     }
 
     @Override
     public ServiceReportResponseDto findById(Long id) {
+        CurrentActor actor = currentActorProvider.current();
+        actor.requireRole(ActorRole.ADMIN, ActorRole.SERVICE, ActorRole.PROVIDER);
         ServiceReport objReport = reportRepository.findById(id).orElse(null);
         if (objReport == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Informe " + id + " no encontrado");
         }
+        actor.requireOwnerOrRoles(objReport.getProfessionalId(), ActorRole.PROVIDER,
+                ActorRole.ADMIN, ActorRole.SERVICE);
         return mapReport(objReport);
     }
 
     @Override
     public List<ServiceReportResponseDto> findByRequestId(Long requestId) {
-        return mapReports(reportRepository.findByRequestIdOrderByCycleAsc(requestId));
+        CurrentActor actor = currentActorProvider.current();
+        actor.requireRole(ActorRole.ADMIN, ActorRole.SERVICE, ActorRole.PROVIDER);
+        List<ServiceReport> reports = reportRepository.findByRequestIdOrderByCycleAsc(requestId);
+        for (ServiceReport report : reports) {
+            actor.requireOwnerOrRoles(report.getProfessionalId(), ActorRole.PROVIDER,
+                    ActorRole.ADMIN, ActorRole.SERVICE);
+        }
+        return mapReports(reports);
     }
 
     @Override
     public ServiceReportResponseDto findLatestByRequestId(Long requestId) {
+        CurrentActor actor = currentActorProvider.current();
+        actor.requireRole(ActorRole.ADMIN, ActorRole.SERVICE, ActorRole.PROVIDER);
         ServiceReport objReport = reportRepository.findTopByRequestIdOrderByCycleDesc(requestId).orElse(null);
         if (objReport == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "La solicitud " + requestId + " no tiene informes");
         }
+        actor.requireOwnerOrRoles(objReport.getProfessionalId(), ActorRole.PROVIDER,
+                ActorRole.ADMIN, ActorRole.SERVICE);
         return mapReport(objReport);
     }
 
     @Override
     public WarrantyStatusResponseDto getWarrantyStatus(Long requestId) {
+        CurrentActor actor = currentActorProvider.current();
+        actor.requireRole(ActorRole.ADMIN, ActorRole.SERVICE, ActorRole.PROVIDER);
         ServiceReport latestReport = reportRepository.findTopByRequestIdOrderByCycleDesc(requestId).orElse(null);
+        if (latestReport != null) {
+            actor.requireOwnerOrRoles(latestReport.getProfessionalId(), ActorRole.PROVIDER,
+                    ActorRole.ADMIN, ActorRole.SERVICE);
+        }
         return reportMapper.toWarrantyStatusDto(requestId, latestReport);
     }
 
     @Override
     @Transactional
     public ServiceReportResponseDto save(ServiceReportRequestDto objRequest) {
+        CurrentActor actor = currentActorProvider.current();
+        actor.requireRole(ActorRole.PROVIDER);
         List<String> sanitizedPhotos = validateAndNormalize(objRequest);
+        actor.requireOwnerOrRoles(objRequest.getProfessionalId(), ActorRole.PROVIDER);
 
         if (objRequest.getCycle() != null) {
             ServiceReport objExisting = reportRepository
@@ -128,7 +159,7 @@ public class ServiceReportServiceImpl implements ServiceReportService {
         saveReportPhotos(objSaved.getId(), sanitizedPhotos);
 
         String action = reopenedUnderWarranty ? "WARRANTY_REPORT_REGISTERED" : "REPORT_REGISTERED";
-        auditLogService.record(objRequest.getProfessionalId(), action, "technical-execution", "SUCCESS", null);
+        auditLogService.record(actor.userId(), action, "technical-execution", "SUCCESS", null);
 
         workOrderClient.notifyReportRegistered(
                 objSaved.getRequestId(), objSaved.getId(), objSaved.getCycle(), reopenedUnderWarranty);
