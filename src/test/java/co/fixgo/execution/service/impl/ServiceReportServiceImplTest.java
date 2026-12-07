@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,9 @@ import co.fixgo.execution.model.ReportPhoto;
 import co.fixgo.execution.model.ServiceReport;
 import co.fixgo.execution.repository.ReportPhotoRepository;
 import co.fixgo.execution.repository.ServiceReportRepository;
+import co.fixgo.execution.security.ActorRole;
+import co.fixgo.execution.security.CurrentActor;
+import co.fixgo.execution.security.CurrentActorProvider;
 import co.fixgo.execution.service.AuditLogService;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,14 +55,19 @@ class ServiceReportServiceImplTest {
     @Mock
     private WorkOrderClient workOrderClient;
 
+    @Mock
+    private CurrentActorProvider currentActorProvider;
+
     private ServiceReportMapper reportMapper;
     private ServiceReportServiceImpl service;
 
     @BeforeEach
     void setUp() {
         reportMapper = new ServiceReportMapper();
+        lenient().when(currentActorProvider.current()).thenReturn(new CurrentActor(50L, ActorRole.PROVIDER));
         service = new ServiceReportServiceImpl(
-                reportRepository, reportPhotoRepository, reportMapper, auditLogService, workOrderClient);
+                reportRepository, reportPhotoRepository, reportMapper, auditLogService, workOrderClient,
+                currentActorProvider);
     }
 
     @Test
@@ -203,6 +212,7 @@ class ServiceReportServiceImplTest {
 
     @Test
     void saveThrowsConflictWhenReopeningWithDifferentProfessional() {
+        when(currentActorProvider.current()).thenReturn(new CurrentActor(99L, ActorRole.PROVIDER));
         ServiceReport latest = new ServiceReport(10L, 100L, 50L, 1, "Trabajo inicial", null, 120000.0, 30,
                 LocalDateTime.now(ZoneOffset.UTC).minusDays(2));
         ServiceReportRequestDto request = new ServiceReportRequestDto(100L, 99L, "Otro tecnico", null, 0.0, 15);
@@ -270,5 +280,22 @@ class ServiceReportServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST,
                 assertThrows(ResponseStatusException.class, () -> service.save(blankPhoto)).getStatusCode());
         verify(reportRepository, never()).save(any());
+    }
+
+    @Test
+    void saveRejectsNonProviderOrMismatchedProfessionalAndReadsCheckOwnership() {
+        when(currentActorProvider.current()).thenReturn(new CurrentActor(10L, ActorRole.CLIENT));
+        ServiceReportRequestDto ownReq = new ServiceReportRequestDto(100L, 50L, "Trabajo", null, 50000.0, 15);
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ResponseStatusException.class, () -> service.save(ownReq)).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ResponseStatusException.class, () -> service.getWarrantyStatus(100L)).getStatusCode());
+
+        when(currentActorProvider.current()).thenReturn(new CurrentActor(50L, ActorRole.PROVIDER));
+        ServiceReport otherReport = new ServiceReport(1L, 100L, 99L, 1, "Trabajo", null, 50000.0, 15,
+                LocalDateTime.now(ZoneOffset.UTC));
+        when(reportRepository.findById(1L)).thenReturn(Optional.of(otherReport));
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ResponseStatusException.class, () -> service.findById(1L)).getStatusCode());
     }
 }

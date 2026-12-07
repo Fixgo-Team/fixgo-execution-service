@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,9 @@ import co.fixgo.execution.dto.OwnershipConfirmationResponseDto;
 import co.fixgo.execution.mapper.OwnershipConfirmationMapper;
 import co.fixgo.execution.model.OwnershipConfirmation;
 import co.fixgo.execution.repository.OwnershipConfirmationRepository;
+import co.fixgo.execution.security.ActorRole;
+import co.fixgo.execution.security.CurrentActor;
+import co.fixgo.execution.security.CurrentActorProvider;
 import co.fixgo.execution.service.AuditLogService;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,17 +42,23 @@ class OwnershipConfirmationServiceImplTest {
     @Mock
     private AuditLogService auditLogService;
 
+    @Mock
+    private CurrentActorProvider currentActorProvider;
+
     private OwnershipConfirmationMapper confirmationMapper;
     private OwnershipConfirmationServiceImpl service;
 
     @BeforeEach
     void setUp() {
         confirmationMapper = new OwnershipConfirmationMapper();
-        service = new OwnershipConfirmationServiceImpl(confirmationRepository, confirmationMapper, auditLogService);
+        lenient().when(currentActorProvider.current()).thenReturn(new CurrentActor(20L, ActorRole.PROVIDER));
+        service = new OwnershipConfirmationServiceImpl(
+                confirmationRepository, confirmationMapper, auditLogService, currentActorProvider);
     }
 
     @Test
     void findAllReturnsMappedConfirmations() {
+        when(currentActorProvider.current()).thenReturn(new CurrentActor(1L, ActorRole.ADMIN));
         OwnershipConfirmation entity = new OwnershipConfirmation(
                 1L, 10L, 20L, "Matricula verificada", LocalDateTime.of(2026, 12, 5, 14, 0));
         when(confirmationRepository.findAll()).thenReturn(List.of(entity));
@@ -85,8 +95,10 @@ class OwnershipConfirmationServiceImplTest {
 
     @Test
     void existsByRequestIdDelegatesToRepository() {
-        when(confirmationRepository.existsByRequestId(10L)).thenReturn(true);
-        when(confirmationRepository.existsByRequestId(99L)).thenReturn(false);
+        OwnershipConfirmation entity = new OwnershipConfirmation(
+                1L, 10L, 20L, "Propietario verificado", LocalDateTime.of(2026, 12, 5, 14, 0));
+        when(confirmationRepository.findByRequestId(10L)).thenReturn(Optional.of(entity));
+        when(confirmationRepository.findByRequestId(99L)).thenReturn(Optional.empty());
 
         assertTrue(service.existsByRequestId(10L));
         assertFalse(service.existsByRequestId(99L));
@@ -136,5 +148,15 @@ class OwnershipConfirmationServiceImplTest {
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
         verify(confirmationRepository, never()).save(any());
         verify(auditLogService, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void saveThrowsForbiddenWhenProviderDoesNotMatchTokenUser() {
+        OwnershipConfirmationRequestDto request = new OwnershipConfirmationRequestDto(10L, 99L, "Suplantacion");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.save(request));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(confirmationRepository, never()).save(any());
     }
 }

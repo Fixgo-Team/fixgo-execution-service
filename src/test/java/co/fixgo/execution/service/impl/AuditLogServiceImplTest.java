@@ -2,7 +2,8 @@ package co.fixgo.execution.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,10 +17,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import co.fixgo.execution.dto.AuditLogResponseDto;
 import co.fixgo.execution.model.AuditLog;
 import co.fixgo.execution.repository.AuditLogRepository;
+import co.fixgo.execution.security.ActorRole;
+import co.fixgo.execution.security.CurrentActor;
+import co.fixgo.execution.security.CurrentActorProvider;
 
 @ExtendWith(MockitoExtension.class)
 class AuditLogServiceImplTest {
@@ -27,11 +33,15 @@ class AuditLogServiceImplTest {
     @Mock
     private AuditLogRepository auditLogRepository;
 
+    @Mock
+    private CurrentActorProvider currentActorProvider;
+
     private AuditLogServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new AuditLogServiceImpl(auditLogRepository);
+        lenient().when(currentActorProvider.current()).thenReturn(new CurrentActor(1L, ActorRole.ADMIN));
+        service = new AuditLogServiceImpl(auditLogRepository, currentActorProvider);
     }
 
     @Test
@@ -62,5 +72,15 @@ class AuditLogServiceImplTest {
         assertEquals(1, allResult.size());
         assertEquals(1, filteredResult.size());
         assertEquals("REPORT_REGISTERED", filteredResult.get(0).getAction());
+    }
+
+    @Test
+    void findByModuleRejectsNonAdminActor() {
+        when(currentActorProvider.current()).thenReturn(new CurrentActor(50L, ActorRole.PROVIDER));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.findByModule(null));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 }

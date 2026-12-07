@@ -21,12 +21,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import co.fixgo.execution.controller.AuditLogController;
 import co.fixgo.execution.controller.OwnershipConfirmationController;
 import co.fixgo.execution.controller.ServiceReportController;
+import co.fixgo.execution.security.ApiSecurityErrorHandler;
 import co.fixgo.execution.service.AuditLogService;
 import co.fixgo.execution.service.OwnershipConfirmationService;
 import co.fixgo.execution.service.ServiceReportService;
@@ -38,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
         OwnershipConfirmationController.class,
         ServiceReportController.class
 })
-@Import(OpenApiConfig.class)
+@Import({OpenApiConfig.class, SecurityConfig.class, ApiSecurityErrorHandler.class})
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
         SpringDocConfigProperties.class,
@@ -62,6 +64,9 @@ class OpenApiContractTest {
     @MockitoBean
     private ServiceReportService serviceReportService;
 
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
     @Test
     void contractExposesInfoPathsAndSchemas() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
@@ -69,6 +74,8 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.openapi").value(Matchers.startsWith("3.")))
                 .andExpect(jsonPath("$.info.title").value("FixGo Execution Service API"))
                 .andExpect(jsonPath("$.info.version").value("v1"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.paths['/api/audit-logs']").exists())
                 .andExpect(jsonPath("$.paths['/api/ownership-confirmations']").exists())
                 .andExpect(jsonPath("$.paths['/api/service-reports']").exists())
